@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "SafeRoute",
-    "slug": "saferoute",
+    "name": "Safeguard",
+    "slug": "safeguard",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "saferoute",
+    "scheme": "safeguard",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
@@ -17,11 +17,11 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.myapp",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "SafeRoute uses your location to track your journey and alert emergency contacts.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "SafeRoute uses your location in the background to monitor your route.",
-        "NSMicrophoneUsageDescription": "SafeRoute records audio evidence when SOS is activated.",
-        "NSCameraUsageDescription": "SafeRoute records video evidence when SOS is activated.",
-        "NSMotionUsageDescription": "SafeRoute detects shake gestures to trigger SOS alerts."
+        "NSLocationWhenInUseUsageDescription": "Safeguard uses your location to track your journey and alert emergency contacts.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "safeguard uses your location in the background to monitor your route.",
+        "NSMicrophoneUsageDescription": "safeguard records audio evidence when SOS is activated.",
+        "NSCameraUsageDescription": "Safeguard records video evidence when SOS is activated.",
+        "NSMotionUsageDescription": "Safeguard detects shake gestures to trigger SOS alerts."
       }
     },
     "android": {
