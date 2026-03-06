@@ -54,6 +54,7 @@ interface SafetyMapProps {
   mapRef: React.RefObject<any>;
   initialRegion: any;
   safeZones: SafeZone[];
+  emergencyServices: any[];
   pendingLocation: { latitude: number; longitude: number } | null;
   onPress: (event: any) => void;
 }

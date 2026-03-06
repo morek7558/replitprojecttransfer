@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   Modal,
   Alert,
   Platform,
+  Linking,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,6 +19,18 @@ import * as Haptics from "expo-haptics";
 import { C } from "@/constants/colors";
 import { useApp, SafeZone } from "@/context/AppContext";
 import { SafetyMap } from "@/components/NativeMapView";
+import {
+  fetchNearbyServices,
+  formatDistance,
+  getServiceColor,
+  getServiceIcon,
+  getServiceLabel,
+  type EmergencyService,
+  type ServiceType,
+} from "@/lib/nearbyServices";
+
+type BottomTab = "zones" | "nearby";
+type ServiceFilter = "all" | ServiceType;
 
 export default function SafetyScreen() {
   const insets = useSafeAreaInsets();
@@ -27,6 +41,12 @@ export default function SafetyScreen() {
   const [zoneRadius, setZoneRadius] = useState("200");
   const [pendingLocation, setPendingLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const mapRef = useRef<any>(null);
+
+  const [bottomTab, setBottomTab] = useState<BottomTab>("zones");
+  const [services, setServices] = useState<EmergencyService[]>([]);
+  const [loadingServices, setLoadingServices] = useState(false);
+  const [serviceFilter, setServiceFilter] = useState<ServiceFilter>("all");
+  const [servicesFetched, setServicesFetched] = useState(false);
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 84 + 34 : insets.bottom;
@@ -69,9 +89,49 @@ export default function SafetyScreen() {
     ]);
   }
 
+  const loadNearbyServices = useCallback(async () => {
+    if (!currentLocation) {
+      Alert.alert("Location Required", "Enable location tracking to find nearby services.");
+      return;
+    }
+    setLoadingServices(true);
+    try {
+      const results = await fetchNearbyServices(currentLocation.latitude, currentLocation.longitude, 5000);
+      setServices(results);
+      setServicesFetched(true);
+    } catch (e) {
+      Alert.alert("Error", "Could not load nearby services. Please check your connection and try again.");
+    } finally {
+      setLoadingServices(false);
+    }
+  }, [currentLocation]);
+
+  function handleTabPress(tab: BottomTab) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setBottomTab(tab);
+    if (tab === "nearby" && !servicesFetched && !loadingServices) {
+      loadNearbyServices();
+    }
+  }
+
+  function handleCallService(svc: EmergencyService) {
+    if (!svc.phone) {
+      Alert.alert("No Phone Number", `No phone number listed for ${svc.name}.`);
+      return;
+    }
+    const url = `tel:${svc.phone.replace(/\s/g, "")}`;
+    Linking.openURL(url);
+  }
+
+  const filteredServices = serviceFilter === "all"
+    ? services
+    : services.filter((s) => s.type === serviceFilter);
+
   const defaultRegion = currentLocation
     ? { ...currentLocation, latitudeDelta: 0.05, longitudeDelta: 0.05 }
     : { latitude: 37.7749, longitude: -122.4194, latitudeDelta: 0.05, longitudeDelta: 0.05 };
+
+  const visibleServices = bottomTab === "nearby" ? services : [];
 
   return (
     <View style={styles.container}>
@@ -97,32 +157,122 @@ export default function SafetyScreen() {
           mapRef={mapRef}
           initialRegion={defaultRegion}
           safeZones={safeZones}
+          emergencyServices={visibleServices}
           pendingLocation={pendingLocation}
           onPress={handleMapPress}
         />
       </View>
 
-      <View style={[styles.zonesList, { paddingBottom: bottomPadding + 16 }]}>
-        <Text style={styles.zonesListTitle}>
-          {safeZones.length} zone{safeZones.length !== 1 ? "s" : ""} marked
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.zonesScroll}>
-          {safeZones.length === 0 ? (
-            <View style={styles.emptyZones}>
-              <Ionicons name="map-outline" size={20} color={C.textMuted} />
-              <Text style={styles.emptyZonesText}>No zones yet — tap on map to add</Text>
-            </View>
-          ) : (
-            safeZones.map((zone, i) => (
-              <Animated.View
-                key={zone.id}
-                entering={FadeInDown.duration(250).delay(i * 50)}
+      <View style={[styles.bottomPanel, { paddingBottom: bottomPadding + 8 }]}>
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tabBtn, bottomTab === "zones" && styles.tabBtnActive]}
+            onPress={() => handleTabPress("zones")}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="shield-checkmark"
+              size={14}
+              color={bottomTab === "zones" ? C.text : C.textMuted}
+            />
+            <Text style={[styles.tabBtnText, bottomTab === "zones" && styles.tabBtnTextActive]}>
+              My Zones
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, bottomTab === "nearby" && styles.tabBtnActive]}
+            onPress={() => handleTabPress("nearby")}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="business"
+              size={14}
+              color={bottomTab === "nearby" ? C.text : C.textMuted}
+            />
+            <Text style={[styles.tabBtnText, bottomTab === "nearby" && styles.tabBtnTextActive]}>
+              Nearby Help
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {bottomTab === "zones" && (
+          <>
+            <Text style={styles.panelLabel}>
+              {safeZones.length} zone{safeZones.length !== 1 ? "s" : ""} marked
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.zonesScroll}>
+              {safeZones.length === 0 ? (
+                <View style={styles.emptyRow}>
+                  <Ionicons name="map-outline" size={20} color={C.textMuted} />
+                  <Text style={styles.emptyText}>No zones yet — tap on map to add</Text>
+                </View>
+              ) : (
+                safeZones.map((zone, i) => (
+                  <Animated.View key={zone.id} entering={FadeInDown.duration(250).delay(i * 50)}>
+                    <ZoneChip zone={zone} onDelete={() => handleDeleteZone(zone)} />
+                  </Animated.View>
+                ))
+              )}
+            </ScrollView>
+          </>
+        )}
+
+        {bottomTab === "nearby" && (
+          <>
+            <View style={styles.nearbyHeader}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
+                {(["all", "police", "hospital", "fire_station"] as ServiceFilter[]).map((f) => (
+                  <TouchableOpacity
+                    key={f}
+                    style={[styles.filterChip, serviceFilter === f && styles.filterChipActive]}
+                    onPress={() => { setServiceFilter(f); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+                    activeOpacity={0.8}
+                  >
+                    {f !== "all" && (
+                      <View style={[styles.filterDot, { backgroundColor: getServiceColor(f) }]} />
+                    )}
+                    <Text style={[styles.filterChipText, serviceFilter === f && styles.filterChipTextActive]}>
+                      {f === "all" ? "All" : getServiceLabel(f)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <TouchableOpacity
+                style={styles.refreshBtn}
+                onPress={loadNearbyServices}
+                disabled={loadingServices}
+                activeOpacity={0.8}
               >
-                <ZoneChip zone={zone} onDelete={() => handleDeleteZone(zone)} />
-              </Animated.View>
-            ))
-          )}
-        </ScrollView>
+                <Ionicons name="refresh" size={16} color={loadingServices ? C.textMuted : C.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            {loadingServices ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color={C.primary} />
+                <Text style={styles.loadingText}>Searching nearby...</Text>
+              </View>
+            ) : !servicesFetched ? (
+              <View style={styles.emptyRow}>
+                <Ionicons name="location-outline" size={20} color={C.textMuted} />
+                <Text style={styles.emptyText}>Tap refresh to find nearby emergency services</Text>
+              </View>
+            ) : filteredServices.length === 0 ? (
+              <View style={styles.emptyRow}>
+                <Ionicons name="search-outline" size={20} color={C.textMuted} />
+                <Text style={styles.emptyText}>No services found nearby</Text>
+              </View>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.zonesScroll}>
+                {filteredServices.map((svc, i) => (
+                  <Animated.View key={svc.id} entering={FadeInDown.duration(250).delay(i * 40)}>
+                    <ServiceCard svc={svc} onCall={() => handleCallService(svc)} />
+                  </Animated.View>
+                ))}
+              </ScrollView>
+            )}
+          </>
+        )}
       </View>
 
       <Modal
@@ -209,6 +359,33 @@ function ZoneChip({ zone, onDelete }: { zone: SafeZone; onDelete: () => void }) 
   );
 }
 
+function ServiceCard({ svc, onCall }: { svc: EmergencyService; onCall: () => void }) {
+  const color = getServiceColor(svc.type);
+  const icon = getServiceIcon(svc.type);
+  const label = getServiceLabel(svc.type);
+  return (
+    <View style={[styles.serviceCard, { borderColor: `${color}40` }]}>
+      <View style={[styles.serviceIconBadge, { backgroundColor: `${color}22` }]}>
+        <Ionicons name={icon as any} size={18} color={color} />
+      </View>
+      <View style={styles.serviceInfo}>
+        <Text style={styles.serviceName} numberOfLines={1}>{svc.name}</Text>
+        <Text style={styles.serviceMeta}>{label} · {formatDistance(svc.distance)}</Text>
+        {svc.phone && (
+          <Text style={styles.servicePhone} numberOfLines={1}>{svc.phone}</Text>
+        )}
+      </View>
+      <TouchableOpacity
+        style={[styles.callBtn, { backgroundColor: `${color}22`, borderColor: `${color}60` }]}
+        onPress={onCall}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="call" size={16} color={color} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.background },
   header: {
@@ -245,12 +422,42 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   mapContainer: { flex: 1 },
-  zonesList: {
-    paddingTop: 12,
+  bottomPanel: {
+    paddingTop: 10,
     paddingHorizontal: 16,
     backgroundColor: C.background,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
   },
-  zonesListTitle: {
+  tabBar: {
+    flexDirection: "row",
+    marginBottom: 10,
+    gap: 8,
+  },
+  tabBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  tabBtnActive: {
+    backgroundColor: "rgba(224, 45, 45, 0.12)",
+    borderColor: C.primary,
+  },
+  tabBtnText: {
+    color: C.textMuted,
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+  },
+  tabBtnTextActive: {
+    color: C.text,
+  },
+  panelLabel: {
     color: C.textSecondary,
     fontFamily: "Inter_500Medium",
     fontSize: 12,
@@ -258,16 +465,120 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   zonesScroll: { flexDirection: "row" },
-  emptyZones: {
+  emptyRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     padding: 12,
   },
-  emptyZonesText: {
+  emptyText: {
     color: C.textMuted,
     fontFamily: "Inter_400Regular",
     fontSize: 13,
+    flex: 1,
+  },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+  },
+  loadingText: {
+    color: C.textSecondary,
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+  },
+  nearbyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+    gap: 8,
+  },
+  filterScroll: { flex: 1 },
+  filterChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    marginRight: 6,
+  },
+  filterChipActive: {
+    backgroundColor: "rgba(224, 45, 45, 0.12)",
+    borderColor: C.primary,
+  },
+  filterDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  filterChipText: {
+    color: C.textMuted,
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+  },
+  filterChipTextActive: {
+    color: C.text,
+  },
+  refreshBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serviceCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginRight: 10,
+    width: 220,
+  },
+  serviceIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serviceInfo: {
+    flex: 1,
+  },
+  serviceName: {
+    color: C.text,
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 13,
+  },
+  serviceMeta: {
+    color: C.textSecondary,
+    fontFamily: "Inter_400Regular",
+    fontSize: 11,
+    marginTop: 2,
+  },
+  servicePhone: {
+    color: C.textMuted,
+    fontFamily: "Inter_400Regular",
+    fontSize: 11,
+    marginTop: 1,
+  },
+  callBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
   },
   zoneChip: {
     flexDirection: "row",

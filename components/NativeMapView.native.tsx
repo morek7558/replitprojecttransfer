@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { View } from "react-native";
 import { C } from "@/constants/colors";
 import type { SafeZone } from "@/context/AppContext";
+import type { EmergencyService } from "@/lib/nearbyServices";
+import { getServiceColor, getServiceIcon } from "@/lib/nearbyServices";
 
 interface RouteState {
   startLocation: { latitude: number; longitude: number } | null;
@@ -120,11 +122,12 @@ interface SafetyMapProps {
   mapRef: React.RefObject<MapView>;
   initialRegion: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
   safeZones: SafeZone[];
+  emergencyServices: EmergencyService[];
   pendingLocation: { latitude: number; longitude: number } | null;
   onPress: (event: any) => void;
 }
 
-export function SafetyMap({ mapRef, initialRegion, safeZones, pendingLocation, onPress }: SafetyMapProps) {
+export function SafetyMap({ mapRef, initialRegion, safeZones, emergencyServices, pendingLocation, onPress }: SafetyMapProps) {
   return (
     <MapView
       ref={mapRef}
@@ -153,6 +156,18 @@ export function SafetyMap({ mapRef, initialRegion, safeZones, pendingLocation, o
             strokeWidth={2}
           />
         </React.Fragment>
+      ))}
+      {emergencyServices.map((svc) => (
+        <Marker
+          key={`svc-${svc.id}`}
+          coordinate={{ latitude: svc.latitude, longitude: svc.longitude }}
+          title={svc.name}
+          description={svc.phone ?? undefined}
+        >
+          <View style={[styles.serviceMarker, { backgroundColor: getServiceColor(svc.type) }]}>
+            <Ionicons name={getServiceIcon(svc.type) as any} size={12} color="#fff" />
+          </View>
+        </Marker>
       ))}
       {pendingLocation && (
         <Marker coordinate={pendingLocation}>
@@ -207,5 +222,14 @@ const styles = StyleSheet.create({
     backgroundColor: C.secondary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  serviceMarker: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.6)",
   },
 });
