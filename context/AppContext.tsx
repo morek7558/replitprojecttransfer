@@ -42,6 +42,7 @@ export interface RouteState {
 }
 
 export interface AppState {
+  isLoaded: boolean;
   isOnboarded: boolean;
   userName: string;
   homeAddress: string;
@@ -60,7 +61,7 @@ interface AppContextValue extends AppState {
   setUserName: (name: string) => void;
   setHomeAddress: (address: string) => void;
   setHomeLocation: (loc: { latitude: number; longitude: number } | null) => void;
-  completeOnboarding: () => void;
+  completeOnboarding: () => Promise<void>;
   addContact: (contact: Omit<EmergencyContact, "id">) => void;
   updateContact: (id: string, contact: Omit<EmergencyContact, "id">) => void;
   deleteContact: (id: string) => void;
@@ -122,6 +123,7 @@ function distanceToSegment(
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [isLoaded, setIsLoaded] = useState(false);
   const [isOnboarded, setIsOnboarded] = useState(false);
   const [userName, setUserNameState] = useState("");
   const [homeAddress, setHomeAddressState] = useState("");
@@ -183,6 +185,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) {
       console.warn("Failed to load data", e);
+    } finally {
+      // Mark loading complete only after AsyncStorage is fully read.
+      // This prevents the race condition where the app redirects to
+      // onboarding before it knows the user is already registered.
+      setIsLoaded(true);
     }
   }
 
@@ -424,9 +431,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveData({ homeLocation: loc });
   }, []);
 
-  const completeOnboarding = useCallback(() => {
+  const completeOnboarding = useCallback(async () => {
     setIsOnboarded(true);
-    saveData({ isOnboarded: true });
+    await saveData({ isOnboarded: true });
   }, []);
 
   const addContact = useCallback((contact: Omit<EmergencyContact, "id">) => {
@@ -475,6 +482,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({
+    isLoaded,
     isOnboarded,
     userName,
     homeAddress,
@@ -507,7 +515,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     shareLocation,
     respondSafe,
   }), [
-    isOnboarded, userName, homeAddress, homeLocation, contacts, safeZones,
+    isLoaded, isOnboarded, userName, homeAddress, homeLocation, contacts, safeZones,
     isTracking, currentLocation, locationAccuracy, route, isSOSActive, shakeCount,
     setUserName, setHomeAddress, setHomeLocation, completeOnboarding,
     addContact, updateContact, deleteContact, addSafeZone, deleteSafeZone,

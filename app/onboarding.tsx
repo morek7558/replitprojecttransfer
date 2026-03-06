@@ -90,8 +90,16 @@ export default function OnboardingScreen() {
     nextStep();
   }
 
-  function handleFinish() {
-    completeOnboarding();
+  function prevStep() {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const idx = STEPS.indexOf(step);
+    if (idx > 0) {
+      setStep(STEPS[idx - 1]);
+    }
+  }
+
+  async function handleFinish() {
+    await completeOnboarding();
     router.replace("/(tabs)");
   }
 
@@ -104,10 +112,19 @@ export default function OnboardingScreen() {
         <View style={[styles.inner, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
           {step !== "welcome" && step !== "done" && (
             <View style={styles.progressContainer}>
+              <TouchableOpacity onPress={prevStep} style={styles.backButton} activeOpacity={0.7}>
+                <Ionicons name="arrow-back" size={20} color={C.textSecondary} />
+              </TouchableOpacity>
               <View style={styles.progressTrack}>
                 <Animated.View style={[styles.progressFill, { width: `${progress}%` }]} />
               </View>
               <Text style={styles.progressText}>{stepIndex} of {STEPS.length - 2}</Text>
+            </View>
+          )}
+          {step === "done" && (
+            <View style={styles.progressContainer}>
+              <View style={{ width: 36 }} />
+              <View style={{ flex: 1 }} />
             </View>
           )}
 
@@ -119,7 +136,7 @@ export default function OnboardingScreen() {
                     <Ionicons name="shield-checkmark" size={64} color={C.primary} />
                   </View>
                 </View>
-                <Text style={styles.welcomeTitle}>SafeRoute</Text>
+                <Text style={styles.welcomeTitle}>Safeguard</Text>
                 <Text style={styles.welcomeSubtitle}>Your personal safety companion. Travel with confidence knowing you're protected every step of the way.</Text>
                 <View style={styles.featuresGrid}>
                   <FeatureItem icon="location" text="Live GPS Tracking" />
@@ -253,14 +270,14 @@ export default function OnboardingScreen() {
                   <Ionicons name="shield-checkmark" size={80} color={C.safe} />
                 </View>
                 <Text style={styles.welcomeTitle}>You're Protected</Text>
-                <Text style={styles.welcomeSubtitle}>SafeRoute is set up and ready to keep you safe. Shake your phone 3 times to trigger an emergency alert.</Text>
+                <Text style={styles.welcomeSubtitle}>Safeguard is set up and ready to keep you safe. Shake your phone 3 times to trigger an emergency alert.</Text>
                 <View style={styles.tipsContainer}>
                   <TipItem text="Shake phone 3x for instant SOS" />
                   <TipItem text="Start a journey to enable route monitoring" />
                   <TipItem text="Mark unsafe zones on the safety map" />
                 </View>
                 <TouchableOpacity style={styles.primaryButton} onPress={handleFinish} activeOpacity={0.85}>
-                  <Text style={styles.primaryButtonText}>Open SafeRoute</Text>
+                  <Text style={styles.primaryButtonText}>Open Safeguard</Text>
                   <Ionicons name="shield-checkmark" size={20} color="#fff" />
                 </TouchableOpacity>
               </Animated.View>
@@ -298,6 +315,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 32,
     gap: 12,
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: C.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: C.border,
   },
   progressTrack: {
     flex: 1,

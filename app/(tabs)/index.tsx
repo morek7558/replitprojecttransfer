@@ -120,7 +120,7 @@ export default function HomeScreen() {
         <View style={styles.topBar}>
           <View style={styles.appBadge}>
             <Ionicons name="shield-checkmark" size={18} color={C.primary} />
-            <Text style={styles.appBadgeText}>SafeRoute</Text>
+            <Text style={styles.appBadgeText}>Safeguard</Text>
           </View>
           <View style={styles.topActions}>
             <TouchableOpacity
