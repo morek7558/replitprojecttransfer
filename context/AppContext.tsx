@@ -62,6 +62,11 @@ interface AppContextValue extends AppState {
   setHomeAddress: (address: string) => void;
   setHomeLocation: (loc: { latitude: number; longitude: number } | null) => void;
   completeOnboarding: () => Promise<void>;
+  onboardWithData: (data: {
+    userName: string;
+    homeAddress: string;
+    contacts: Omit<EmergencyContact, "id">[];
+  }) => Promise<void>;
   addContact: (contact: Omit<EmergencyContact, "id">) => void;
   updateContact: (id: string, contact: Omit<EmergencyContact, "id">) => void;
   deleteContact: (id: string) => void;
@@ -436,6 +441,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await saveData({ isOnboarded: true });
   }, []);
 
+  const onboardWithData = useCallback(async (data: {
+    userName: string;
+    homeAddress: string;
+    contacts: Omit<EmergencyContact, "id">[];
+  }) => {
+    const newContacts: EmergencyContact[] = data.contacts.map((c) => ({
+      ...c,
+      id: generateId(),
+    }));
+    setUserNameState(data.userName);
+    setHomeAddressState(data.homeAddress);
+    setContacts(newContacts);
+    setIsOnboarded(true);
+    try {
+      await AsyncStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          isOnboarded: true,
+          userName: data.userName,
+          homeAddress: data.homeAddress,
+          homeLocation: null,
+          contacts: newContacts,
+          safeZones: [],
+        })
+      );
+    } catch (e) {
+      console.warn("Failed to save onboarding data", e);
+    }
+  }, []);
+
   const addContact = useCallback((contact: Omit<EmergencyContact, "id">) => {
     const newContact = { ...contact, id: generateId() };
     setContacts((prev) => {
@@ -499,6 +534,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHomeAddress,
     setHomeLocation,
     completeOnboarding,
+    onboardWithData,
     addContact,
     updateContact,
     deleteContact,
@@ -517,7 +553,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), [
     isLoaded, isOnboarded, userName, homeAddress, homeLocation, contacts, safeZones,
     isTracking, currentLocation, locationAccuracy, route, isSOSActive, shakeCount,
-    setUserName, setHomeAddress, setHomeLocation, completeOnboarding,
+    setUserName, setHomeAddress, setHomeLocation, completeOnboarding, onboardWithData,
     addContact, updateContact, deleteContact, addSafeZone, deleteSafeZone,
   ]);
 

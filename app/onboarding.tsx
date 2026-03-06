@@ -31,7 +31,7 @@ type Step = typeof STEPS[number];
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
-  const { setUserName, setHomeAddress, addContact, completeOnboarding } = useApp();
+  const { onboardWithData } = useApp();
   const [step, setStep] = useState<Step>("welcome");
   const [name, setNameInput] = useState("");
   const [home, setHomeInput] = useState("");
